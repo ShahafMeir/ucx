@@ -251,6 +251,106 @@ ucp_device_put(const ucp_device_local_mem_list_h src_mem_list_h,
 
 /**
  * @ingroup UCP_DEVICE
+ * @brief Post one RDMA write with an immediate receive CQE.
+ *
+ * Uses the same lane/channel mapping and arguments as ucp_device_put, plus
+ * the host-order 32-bit immediate. Previous writes on that same QP precede
+ * its receive completion. The destination must drain ucp_device_poll_imm_at;
+ * no payload word or atomic notification is substituted by this operation.
+ * This implementation requires exactly one device lane on each peer.
+ */
+template<ucs_device_level_t level = UCS_DEVICE_LEVEL_THREAD>
+UCS_F_DEVICE ucs_status_t ucp_device_put_imm(
+        const ucp_device_local_mem_list_h src_mem_list_h,
+        unsigned src_mem_list_index, size_t src_offset,
+        const ucp_device_remote_mem_list_h dst_mem_list_h,
+        unsigned dst_mem_list_index, size_t dst_offset, size_t length,
+        uint32_t immediate, unsigned channel_id, uint64_t flags,
+        ucp_device_request_t *req)
+{
+    unsigned uct_channel_id, lane;
+    const void *address;
+    const uct_device_mem_elem_t *uct_elem, *src_uct_elem;
+    uint64_t remote_address;
+    uct_device_completion_t *comp;
+    uct_device_ep_t *device_ep;
+    ucs_status_t status;
+
+    if ((src_mem_list_h->num_lanes != 1) ||
+        (dst_mem_list_h->num_lanes != 1)) {
+        return UCS_ERR_UNSUPPORTED;
+    }
+    UCP_DEVICE_GET_LANE(dst_mem_list_h, channel_id, lane, uct_channel_id);
+    status = ucp_device_prepare_send(src_mem_list_h, src_mem_list_index,
+            dst_mem_list_h, dst_mem_list_index, address, remote_address,
+            lane, req, device_ep, src_uct_elem, uct_elem, comp);
+    if (status != UCS_OK) {
+        return status;
+    }
+    return UCP_DEVICE_SEND_BLOCKING(level, uct_device_ep_put_imm, device_ep,
+            req, src_uct_elem, uct_elem,
+            UCS_PTR_BYTE_OFFSET(address, src_offset),
+            remote_address + dst_offset, length, immediate, uct_channel_id,
+            flags, comp);
+}
+
+/**
+ * @ingroup UCP_DEVICE
+ * @brief Poll a receive CQ with a caller-owned full-width consumer index.
+ *
+ * UCS_OK acquires system scope and advances only *consumer_index_p. Multiple
+ * readers may independently scan the same CQ. All readers must finish using
+ * the payloads before one finalizer calls ucp_device_advance_rx.
+ * No credits or shared consumer index are updated by this operation.
+ */
+UCS_F_DEVICE ucs_status_t ucp_device_poll_imm_at(
+        const ucp_device_remote_mem_list_h mem_list_h, unsigned index,
+        unsigned channel_id, uint64_t *consumer_index_p, uint32_t *immediate_p)
+{
+    ucs_status_t status = ucp_device_check_params(mem_list_h, index);
+    unsigned lane, uct_channel_id;
+    if (status != UCS_OK) {
+        return status;
+    }
+    if (mem_list_h->num_lanes != 1) {
+        return UCS_ERR_UNSUPPORTED;
+    }
+    UCP_DEVICE_GET_LANE(mem_list_h, channel_id, lane, uct_channel_id);
+    const auto elem = UCP_DEVICE_GET_ELEM(mem_list_h, index);
+    return uct_device_ep_poll_imm_at(elem->tl[lane].ep, uct_channel_id,
+                                    consumer_index_p, immediate_p);
+}
+
+/**
+ * @ingroup UCP_DEVICE
+ * @brief Advance the receive consumer index and return CQ/RQ credits.
+ *
+ * One finalizer calls this after synchronizing all readers' payload use. The
+ * count must account for exactly the completed receives since the last advance;
+ * the entire interval must fit the receive capacity without replenishment.
+ * No reader may still be scanning the retired entries when credits are returned.
+ * On success, consumer_index_p receives the new index, wrapping at 32 bits.
+ */
+UCS_F_DEVICE ucs_status_t ucp_device_advance_rx(
+        const ucp_device_remote_mem_list_h mem_list_h, unsigned index,
+        unsigned channel_id, uint64_t consumed, uint64_t *consumer_index_p)
+{
+    ucs_status_t status = ucp_device_check_params(mem_list_h, index);
+    unsigned lane, uct_channel_id;
+    if (status != UCS_OK) {
+        return status;
+    }
+    if (mem_list_h->num_lanes != 1) {
+        return UCS_ERR_UNSUPPORTED;
+    }
+    UCP_DEVICE_GET_LANE(mem_list_h, channel_id, lane, uct_channel_id);
+    const auto elem = UCP_DEVICE_GET_ELEM(mem_list_h, index);
+    return uct_device_ep_advance_rx(elem->tl[lane].ep, uct_channel_id, consumed,
+                                    consumer_index_p);
+}
+
+/**
+ * @ingroup UCP_DEVICE
  * @brief Posts one memory increment operation.
  *
  * This device routine posts one increment operation using memory descriptor

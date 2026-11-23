@@ -21,7 +21,11 @@ typedef struct {
 
     uint64_t                     *sq_db;
     uint32_t                     qpn_ds;
-    uint8_t                      pad[12];
+    uint32_t                     rx_cq_ci;
+
+    uint32_t                     rx_cq_dbrec[2];
+    uint8_t                      *rx_cq_daddr;
+    uint8_t                      pad[120];
 } uct_rc_gdaki_dev_qp_t;
 
 
@@ -32,9 +36,11 @@ typedef struct {
 
     uint32_t                     atomic_lkey;
     uint16_t                     sq_wqe_num;
+    uint16_t                     rq_wqe_num;
+    uint32_t                     wq_stride;
     uint8_t                      channel_mask;
 
-    uint8_t                      pad[33];
+    uint8_t                      pad[27];
 
     uct_rc_gdaki_dev_qp_t        qps[0];
 } uct_rc_gdaki_dev_ep_t;

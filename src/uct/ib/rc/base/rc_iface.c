@@ -591,6 +591,7 @@ UCS_CLASS_INIT_FUNC(uct_rc_iface_t, uct_iface_ops_t *tl_ops,
     self->rx.srq.available      = 0;
     self->rx.srq.quota          = 0;
     self->config.tx_qp_len      = config->super.tx.queue_len;
+    self->config.rx_qp_len      = config->super.rx.queue_len;
     self->config.tx_min_sge     = config->super.tx.min_sge;
     self->config.tx_min_inline  = config->super.tx.min_inline;
     self->config.tx_moderation  = init_attr->tx_moderation;
@@ -810,11 +811,12 @@ static UCS_CLASS_CLEANUP_FUNC(uct_rc_iface_t)
 UCS_CLASS_DEFINE(uct_rc_iface_t, uct_ib_iface_t);
 
 void uct_rc_iface_fill_attr(uct_rc_iface_t *iface, uct_ib_qp_attr_t *attr,
-                            unsigned max_send_wr, struct ibv_srq *srq)
+                            unsigned max_send_wr, unsigned max_recv_wr,
+                            struct ibv_srq *srq)
 {
     attr->srq                        = srq;
     attr->cap.max_send_wr            = max_send_wr;
-    attr->cap.max_recv_wr            = 0;
+    attr->cap.max_recv_wr            = max_recv_wr;
     attr->cap.max_send_sge           = iface->config.tx_min_sge;
     attr->cap.max_recv_sge           = 1;
     attr->cap.max_inline_data        = iface->config.tx_min_inline;
@@ -828,7 +830,7 @@ ucs_status_t uct_rc_iface_qp_create(uct_rc_iface_t *iface, struct ibv_qp **qp_p,
                                     uct_ib_qp_attr_t *attr, unsigned max_send_wr,
                                     struct ibv_srq *srq)
 {
-    uct_rc_iface_fill_attr(iface, attr, max_send_wr, srq);
+    uct_rc_iface_fill_attr(iface, attr, max_send_wr, 0, srq);
 
     return uct_ib_iface_create_qp(&iface->super, attr, qp_p);
 }

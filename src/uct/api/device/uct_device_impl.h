@@ -132,6 +132,117 @@ UCS_F_DEVICE ucs_status_t uct_device_ep_put(
 
 /**
  * @ingroup UCT_DEVICE
+ * @brief Posts one memory put operation with immediate data.
+ *
+ * This device routine writes a single memory block from @a address to
+ * @a remote_address and produces a remote receive completion carrying
+ * @a immediate. The local memory element @a src_uct_elem and remote memory
+ * element @a mem_elem must describe the transferred memory regions.
+ *
+ * User can pass @a comp to track sender-side completion. The remote peer polls
+ * the receive completion using @ref uct_device_ep_poll_imm_at.
+ *
+ * @param [in]  device_ep       Device endpoint to be used for the operation.
+ * @param [in]  src_uct_elem    Local memory element for the source region.
+ * @param [in]  mem_elem        Remote memory element for the destination region.
+ * @param [in]  address         Local virtual address to send data from.
+ * @param [in]  remote_address  Remote virtual address to write data to.
+ * @param [in]  length          Length in bytes of the data to send.
+ * @param [in]  immediate       Host-order 32-bit value in the remote completion.
+ * @param [in]  channel_id      Channel ID to use for the transfer.
+ * @param [in]  flags           Flags to modify the function behavior.
+ * @param [in]  comp            Completion object to track the progress of operation.
+ *
+ * @return UCS_INPROGRESS     - Operation successfully posted, use @ref
+ *                              uct_device_ep_progress and @ref
+ *                              uct_device_ep_check_completion to
+ *                              check for completion.
+ * @return UCS_ERR_NO_RESOURCE - No send queue space; retry the operation.
+ * @return UCS_ERR_UNSUPPORTED - Operation is unsupported by the transport.
+ * @return Error code as defined by @ref ucs_status_t
+ */
+template<ucs_device_level_t level>
+UCS_F_DEVICE ucs_status_t uct_device_ep_put_imm(
+        uct_device_ep_h device_ep, const uct_device_mem_elem_t *src_uct_elem,
+        const uct_device_mem_elem_t *mem_elem, const void *address,
+        uint64_t remote_address, size_t length, uint32_t immediate,
+        unsigned channel_id, uint64_t flags, uct_device_completion_t *comp)
+{
+#if UCT_RC_MLX5_GDA_SUPPORTED
+    if (device_ep->uct_tl_id == UCT_DEVICE_TL_RC_MLX5_GDA) {
+        return uct_rc_mlx5_gda_ep_put_imm<level>(device_ep, src_uct_elem,
+                mem_elem, address, remote_address, length, immediate,
+                channel_id, flags, comp);
+    }
+#endif
+    return UCS_ERR_UNSUPPORTED;
+}
+
+/**
+ * @ingroup UCT_DEVICE
+ * @brief Polls a receive completion with immediate data.
+ *
+ * This device routine polls the channel's receive CQ at @a consumer_index_p.
+ * On success, it performs a system-scope acquire, returns the immediate value,
+ * and advances only the caller's index. Each reader uses its own index; shared
+ * queue indices and receive credits are unchanged.
+ *
+ * @param [in]     device_ep         Device endpoint to be used for the operation.
+ * @param [in]     channel_id        Channel ID whose receive CQ is polled.
+ * @param [in,out] consumer_index_p  Caller-owned index of the next CQ entry.
+ * @param [out]    immediate_p       Host-order 32-bit value from the completion.
+ *
+ * @return UCS_OK              - Completion read and caller's index advanced.
+ * @return UCS_INPROGRESS      - No completion is ready at the supplied index.
+ * @return UCS_ERR_UNSUPPORTED - Operation is unsupported by the transport.
+ * @return Error code as defined by @ref ucs_status_t
+ */
+UCS_F_DEVICE ucs_status_t uct_device_ep_poll_imm_at(
+        uct_device_ep_h device_ep, unsigned channel_id,
+        uint64_t *consumer_index_p, uint32_t *immediate_p)
+{
+#if UCT_RC_MLX5_GDA_SUPPORTED
+    if (device_ep->uct_tl_id == UCT_DEVICE_TL_RC_MLX5_GDA) {
+        return uct_rc_mlx5_gda_ep_poll_imm_at(device_ep, channel_id,
+                                             consumer_index_p, immediate_p);
+    }
+#endif
+    return UCS_ERR_UNSUPPORTED;
+}
+
+/**
+ * @ingroup UCT_DEVICE
+ * @brief Advances the receive consumer index and returns CQ/RQ credits.
+ *
+ * This device routine advances the shared receive index by @a consumed,
+ * releases consumed CQ entries, and replenishes RQ credits. One thread calls
+ * it after all readers have finished using those entries and their payloads.
+ * Each completed receive must be counted once, even when readers share a CQ.
+ *
+ * @param [in]  device_ep         Device endpoint to be used for the operation.
+ * @param [in]  channel_id        Channel ID whose receive queues are advanced.
+ * @param [in]  consumed          Completed receives since the previous advance.
+ * @param [out] consumer_index_p  Updated shared consumer index, wrapping at 32 bits.
+ *
+ * @return UCS_OK              - Receive credits returned and index written.
+ * @return UCS_ERR_UNSUPPORTED - Operation is unsupported by the transport.
+ * @return Error code as defined by @ref ucs_status_t
+ */
+UCS_F_DEVICE ucs_status_t uct_device_ep_advance_rx(
+        uct_device_ep_h device_ep, unsigned channel_id, uint64_t consumed,
+        uint64_t *consumer_index_p)
+{
+#if UCT_RC_MLX5_GDA_SUPPORTED
+    if (device_ep->uct_tl_id == UCT_DEVICE_TL_RC_MLX5_GDA) {
+        return uct_rc_mlx5_gda_ep_advance_rx(device_ep, channel_id, consumed,
+                                            consumer_index_p);
+    }
+#endif
+    return UCS_ERR_UNSUPPORTED;
+}
+
+/**
+ * @ingroup UCT_DEVICE
  * @brief Posts one atomic add operation.
  *
  * This device routine increments a single memory value by @a inc_value using the

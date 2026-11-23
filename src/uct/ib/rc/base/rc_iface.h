@@ -282,6 +282,7 @@ struct uct_rc_iface {
 
     struct {
         unsigned             tx_qp_len;
+        unsigned             rx_qp_len;
         unsigned             tx_min_sge;
         unsigned             tx_min_inline;
         unsigned             tx_cq_len;
@@ -412,7 +413,7 @@ ucs_status_t uct_rc_iface_qp_create(uct_rc_iface_t *iface, struct ibv_qp **qp_p,
 
 void uct_rc_iface_fill_attr(uct_rc_iface_t *iface,
                             uct_ib_qp_attr_t *qp_init_attr,
-                            unsigned max_send_wr,
+                            unsigned max_send_wr, unsigned max_recv_wr,
                             struct ibv_srq *srq);
 
 ucs_status_t uct_rc_iface_qp_init(uct_rc_iface_t *iface, struct ibv_qp *qp);
